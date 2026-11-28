@@ -48,14 +48,19 @@ Multivariate-Time-Series-with-Patch-Transformers/
 │   ├── PatchTST.py                                  # RevIN & fixed-resolution Channel-Independent PatchTST
 │   ├── iTransformer.py                              # Inverted variate-token attention baseline
 │   └── FRP_PatchTST.py                              # Frequency-Routed Patching PatchTST (Heuristic & Gumbel)
+├── report/
+│   └── main.tex                                     # Final project report (LaTeX source)
 ├── results/
 │   ├── frp_ett_benchmarks.csv                       # Block 2: Load-balanced Gumbel vs. Heuristic on ETTh1 & ETTm1
 │   ├── frp_ett_benchmarks_unregularized.csv         # Block 2: Unregularized Gumbel ablation (expert collapse study)
+│   ├── routing_ablation.csv                         # ETT routing ablation (Fixed-P, Val-Selected P*, Random, Heuristic, Gumbel)
 │   ├── traffic_pareto.csv                           # Block 3: 862-variate Traffic accuracy, latency & VRAM metrics
-│   └── traffic_routing_analysis.csv                 # Block 4: 2.94M-window Traffic routing statistics & Spearman rho
+│   ├── traffic_routing_analysis.csv                 # Block 4: 2.94M-window Traffic routing statistics & Spearman rho
+│   └── traffic_sparse_latency.csv                   # Traffic 862-variate dense 4-branch vs. sparse single-branch eval latency
 ├── scripts/
 │   ├── calibrate_entropy.py                         # Block 1: Training-split spectral entropy quartile calibration
 │   ├── run_frp_ett.py                               # Block 2: Multi-horizon ETTh1/ETTm1 benchmark & ablation runner
+│   ├── run_routing_ablation.py                      # ETT routing ablation & Traffic sparse vs. dense latency profiler
 │   ├── run_traffic_pareto.py                        # Block 3: Full 862-variate Traffic benchmark & Pareto profiler
 │   ├── generate_interpretability.py                 # Block 4: Mechanistic routing analysis & case-study visualizer
 │   ├── generate_midterm_results.py                  # Midterm baseline evaluation script (Autoformer/PatchTST/iTransformer)
@@ -80,7 +85,7 @@ unzip -n data/datasets.zip -d data/
 
 ### Sequential Execution Pipeline
 ```bash
-# 1. Verify all 13 unit tests (DataLoader integrity, RevIN reversibility, spectral entropy bounds, model gradients)
+# 1. Verify all 15 unit tests (DataLoader integrity, RevIN reversibility, spectral entropy bounds, sparse eval & model gradients)
 python3 -m pytest -v
 
 # 2. Block 1 — Empirical Spectral Entropy Calibration (writes configs/entropy_thresholds.json)
@@ -96,6 +101,10 @@ python3 scripts/run_traffic_pareto.py
 # 5. Block 4 — Mechanistic Interpretability & Forecast Case Studies (writes results/traffic_routing_analysis.csv,
 #    figures/traffic_routing_histogram.png, and figures/smooth_vs_volatile_forecasts.png)
 python3 scripts/generate_interpretability.py
+
+# 6. Routing & Sparse-Dispatch Latency Ablation (writes results/routing_ablation.csv and results/traffic_sparse_latency.csv;
+#    pass --latency-only to profile only the Traffic sparse vs. dense inference benchmark)
+python3 scripts/run_routing_ablation.py
 ```
 
 ---
@@ -168,3 +177,16 @@ Evaluated across all **`2,943,730` univariate Traffic test windows** using [`che
 * **Qualitative Case Study ([`figures/smooth_vs_volatile_forecasts.png`](figures/smooth_vs_volatile_forecasts.png)):**
   * **Smooth Periodic Sensor (`Sensor #309 | Test Window #1047`):** $H = 0.1532 < q_{25} \to$ Routed to **`P = 64`** (`stride = 32`), achieving **Window MSE = `0.0066`**, **MAE = `0.0622`**.
   * **Volatile Rush-Hour Sensor (`Sensor #729 | Test Window #881`):** $H = 0.6181 > q_{75} \to$ Routed to **`P = 8`** (`stride = 4`), resolving sharp primary rush-hour spikes and secondary mid-day plateaus with **Window MSE = `0.0977`**, **MAE = `0.2425`**.
+
+---
+
+### E. Routing Ablation & Sparse-Dispatch Latency ([`results/routing_ablation.csv`](results/routing_ablation.csv), [`results/traffic_sparse_latency.csv`](results/traffic_sparse_latency.csv))
+* **ETT Routing Ablation (`5` tasks, `3` seeds each):** Comparing fixed single-resolution `PatchTST` ($P \in \{8, 16, 32, 64\}$), validation-selected `Val-Selected Fixed P*`, and `FRPPatchTST (Random)` against `Heuristic`, `Unreg. Gumbel`, and load-balanced `Gumbel` shows that `FRPPatchTST (Gumbel)` outperforms `FRPPatchTST (Random)` on `4/5` tasks (e.g., `0.3783` vs. `0.3852` MSE on `ETTm1 96->96`; `0.4287` vs. `0.4325` on `ETTh1 336->96`), while coarse fixed `PatchTST (P=64)` remains a strong ETT baseline (`0.3727` on `ETTm1 96->96`).
+* **True Sparse Single-Branch Eval (`862`-variate Traffic, CUDA, `batch_size=8`, `50` timed batches):** Sparse branch dispatch matches dense 4-branch evaluation (`max_abs_diff = 3.43e-05`, identical `0.549445` Test MSE / `0.342916` Test MAE) while cutting latency by **73.25%** (**3.739× speedup**) and peak VRAM by **60.9%**:
+
+| Evaluation Mode | Latency (`ms/batch`) | Peak VRAM | Speedup vs. Dense | Latency Reduction |
+| :--- | :---: | :---: | :---: | :---: |
+| `FRPPatchTST (Dense 4-Branch Eval)` | $179.847 \pm 0.79$ | 526.59 MB | `1.0×` | `0.0%` |
+| **`FRPPatchTST (Sparse Single-Branch Eval)`** | **$48.104 \pm 2.4$** | **205.70 MB** | **`3.739×`** | **`73.25%`** |
+| `PatchTST (P=16)` | $45.784 \pm 0.299$ | 283.83 MB | `3.928×` | `74.54%` |
+| `PatchTST (P=32)` | $37.332 \pm 0.152$ | 162.55 MB | `4.818×` | `79.24%` |
