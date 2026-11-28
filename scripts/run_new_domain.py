@@ -1,13 +1,22 @@
-import torch
+import os
+import sys
+import warnings
+
 import numpy as np
+import torch
 from torch.utils.data import DataLoader
+
+warnings.filterwarnings('ignore')
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
 from data_provider.data_loader import ETTDataset
 from models.Autoformer import Autoformer
 from models.PatchTST import PatchTST
 from models.iTransformer import iTransformer
 from models.FRP_PatchTST import FRPPatchTST
-import warnings
-warnings.filterwarnings('ignore')
 
 def evaluate_domain(model, dataset_path, lookback=96, pred_len=96, variates=862, seed=42):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -44,7 +53,7 @@ def evaluate_domain(model, dataset_path, lookback=96, pred_len=96, variates=862,
     return np.mean((preds - trues) ** 2), np.mean(np.abs(preds - trues))
 
 if __name__ == "__main__":
-    dataset_path = 'data/traffic.csv'
+    dataset_path = os.path.join(PROJECT_ROOT, 'data/traffic.csv')
     variates = 862 # Full Traffic dataset features[cite: 4]
     
     # Initialize all baseline and FRP control models

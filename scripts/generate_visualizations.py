@@ -1,17 +1,26 @@
-import torch
+import os
+import sys
+import warnings
+
 import matplotlib.pyplot as plt
 import numpy as np
+import torch
 from torch.utils.data import DataLoader
+
+warnings.filterwarnings('ignore')
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
 from data_provider.data_loader import ETTDataset
 from models.PatchTST import PatchTST
-import warnings
-warnings.filterwarnings('ignore')
 
 def generate_plot():
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     
     # 1. Load Data (ETTh1, Lookback 96, Predict 96)
-    dataset_path = 'data/ETTh1.csv'
+    dataset_path = os.path.join(PROJECT_ROOT, 'data/ETTh1.csv')
     train_ds = ETTDataset(dataset_path, lookback_len=96, pred_len=96, split='train')
     test_ds = ETTDataset(dataset_path, lookback_len=96, pred_len=96, split='test', scaler=train_ds.scaler)
     
@@ -69,8 +78,9 @@ def generate_plot():
     plt.tight_layout()
     
     # Save the figure
-    plt.savefig("prediction_plot.png", dpi=300)
-    print("Saved visualization to prediction_plot.png")
+    out_path = os.path.join(PROJECT_ROOT, "prediction_plot.png")
+    plt.savefig(out_path, dpi=300)
+    print(f"Saved visualization to {out_path}")
 
 if __name__ == "__main__":
     generate_plot()

@@ -1,12 +1,21 @@
-import torch
+import os
+import sys
+import warnings
+
 import numpy as np
+import torch
 from torch.utils.data import DataLoader
+
+warnings.filterwarnings('ignore')
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
 from data_provider.data_loader import ETTDataset
 from models.PatchTST import PatchTST
 from models.iTransformer import iTransformer
 from models.Autoformer import Autoformer
-import warnings
-warnings.filterwarnings('ignore')
 
 def evaluate_model(model_class, dataset_path, lookback=96, pred_len=96, seeds=[42, 123, 999]):
     # Dynamically detect hardware accelerator (prioritize CUDA)
@@ -56,7 +65,10 @@ def evaluate_model(model_class, dataset_path, lookback=96, pred_len=96, seeds=[4
     return np.mean(mses), np.std(mses), np.mean(maes), np.std(maes)
 
 if __name__ == "__main__":
-    datasets = [('ETTh1', 'data/ETTh1.csv'), ('ETTm1', 'data/ETTm1.csv')]
+    datasets = [
+        ('ETTh1', os.path.join(PROJECT_ROOT, 'data/ETTh1.csv')),
+        ('ETTm1', os.path.join(PROJECT_ROOT, 'data/ETTm1.csv')),
+    ]
     models = [('Autoformer', Autoformer), ('PatchTST', PatchTST), ('iTransformer', iTransformer)]
     
     # Expanded horizons to fulfill Week 3 and 4 requirements
